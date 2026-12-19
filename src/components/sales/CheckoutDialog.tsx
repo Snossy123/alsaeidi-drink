@@ -20,6 +20,7 @@ import { apiClient } from "@/lib/apiClient";
 import { Employee } from "@/hooks/useSalesData";
 import type { OrderType, PaymentMethod, PaymentStatus } from "@/types/salesInvoice";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 
 export interface DeliveryCustomerFields {
   customer_name: string;
@@ -162,6 +163,7 @@ export const CheckoutDialog = ({
   const wasOpenRef = useRef(false);
   const phoneLookupRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   useEffect(() => {
     if (showEmployeeDialog && !wasOpenRef.current) {
@@ -433,7 +435,9 @@ export const CheckoutDialog = ({
                 <Label className="text-xs font-black text-slate-600 dark:text-slate-300">
                   الموظف المسؤول
                 </Label>
-                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">اختياري</span>
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                  {user?.type === "employee" ? "افتراضي" : "مطلوب"}
+                </span>
               </div>
               <div className="flex flex-col gap-2 overflow-y-auto overscroll-y-contain min-h-0 flex-1">
                 {employees.map((emp) => {
@@ -442,9 +446,7 @@ export const CheckoutDialog = ({
                     <button
                       key={emp.id}
                       type="button"
-                      onClick={() =>
-                        setSelectedEmployee(selected ? "" : emp.id.toString())
-                      }
+                      onClick={() => setSelectedEmployee(emp.id.toString())}
                       className={cn(
                         "flex w-full flex-1 items-center justify-center gap-1.5 min-h-[44px] rounded-xl border-2 px-2 py-2 text-xs sm:text-sm font-black transition-all active:scale-[0.97]",
                         selected

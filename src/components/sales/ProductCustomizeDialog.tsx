@@ -8,6 +8,8 @@ import { Product } from "@/hooks/useSalesData";
 import type { CartModifier } from "@/hooks/useCart";
 import { cn } from "@/lib/utils";
 
+const EMPTY_MODIFIERS: CartModifier[] = [];
+
 export type ProductModifierOption = {
   id: number;
   name: string;
@@ -18,6 +20,9 @@ interface ProductCustomizeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product: Product | null;
+  initialSize?: ProductSize | null;
+  initialModifiers?: CartModifier[];
+  editing?: boolean;
   onConfirm: (payload: {
     size: ProductSize | null;
     basePrice: number;
@@ -29,6 +34,9 @@ export const ProductCustomizeDialog = ({
   open,
   onOpenChange,
   product,
+  initialSize = null,
+  initialModifiers = EMPTY_MODIFIERS,
+  editing = false,
   onConfirm,
 }: ProductCustomizeDialogProps) => {
   const sizeOptions = product ? getProductSizeOptions(product) : [];
@@ -39,15 +47,15 @@ export const ProductCustomizeDialog = ({
 
   useEffect(() => {
     if (!open || !product) return;
-    setSelectedModifierIds([]);
-    if (sizeOptions.length === 1) {
+    setSelectedModifierIds(initialModifiers.map((modifier) => Number(modifier.id)));
+    if (initialSize && sizeOptions.some((size) => size.key === initialSize)) {
+      setSelectedSize(initialSize);
+    } else if (sizeOptions.length === 1) {
       setSelectedSize(sizeOptions[0].key);
-    } else if (sizeOptions.length > 1) {
-      setSelectedSize(null);
     } else {
       setSelectedSize(null);
     }
-  }, [open, product?.id]);
+  }, [open, product?.id, initialSize, initialModifiers, sizeOptions.length]);
 
   const basePrice = useMemo(() => {
     if (!product) return 0;
@@ -220,7 +228,7 @@ export const ProductCustomizeDialog = ({
             onClick={handleConfirm}
             className="w-full h-10 rounded-xl font-black text-base"
           >
-            إضافة للسلة
+            {editing ? "حفظ التفاصيل" : "إضافة للسلة"}
           </Button>
         </div>
       </DialogContent>

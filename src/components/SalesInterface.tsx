@@ -8,10 +8,11 @@ import { useInvoiceEdit } from "@/contexts/InvoiceEditContext";
 import { useShift } from "@/hooks/useShift";
 import { enqueueSale } from "@/lib/offline/syncQueue";
 import { useSalesData } from "@/hooks/useSalesData";
-import { useCart, mergeCartItems } from "@/hooks/useCart";
+import { useShopSettings } from "@/hooks/useShopSettings";
+import { useCart, mergeCartItems, type CartItem } from "@/hooks/useCart";
 import { printInvoiceCopies } from "@/lib/invoicePrinter";
 import { localDateString, nextLocalDailyInvoiceNumber } from "@/lib/dailyInvoiceNumber";
-import { getProductSizeOptions } from "@/lib/productSizes";
+import { getProductSizeOptions, type ProductSize } from "@/lib/productSizes";
 import { Button } from "@/components/ui/button";
 import type { OrderType, PaymentMethod, PaymentStatus, SaleInvoice } from "@/types/salesInvoice";
 
@@ -55,12 +56,14 @@ const SalesInterface = ({
   const { itemsPerPage } = useGridLayout(gridContainerRef);
 
   const { products, categories, employees } = useSalesData();
-  const { cart, addToCart, updateQuantity, removeFromCart, clearCart, loadCart, calculateTotal } = useCart();
+  const { showSalesProductImages } = useShopSettings();
+  const { cart, addToCart, updateQuantity, updateCartLine, removeFromCart, clearCart, loadCart, calculateTotal } = useCart();
 
   const [barcode, setBarcode] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
+  const [customizeCartItem, setCustomizeCartItem] = useState<CartItem | null>(null);
   const [showCustomizeDialog, setShowCustomizeDialog] = useState(false);
   const [showEmployeeDialog, setShowEmployeeDialog] = useState(false);
   const [showCloseShiftDialog, setShowCloseShiftDialog] = useState(false);
@@ -78,11 +81,17 @@ const SalesInterface = ({
   const [browseStep, setBrowseStep] = useState<ProductBrowseStep>("categories");
   const loadedEditIdRef = useRef<string | number | null>(null);
 
+  const defaultEmployeeId =
+    user?.type === "employee"
+      ? String(user.id)
+      : employees[0]
+        ? String(employees[0].id)
+        : "";
+
   useEffect(() => {
-    if (user?.type === "employee") {
-      setSelectedEmployee(String(user.id));
-    }
-  }, [user]);
+    if (!defaultEmployeeId) return;
+    setSelectedEmployee((current) => current || defaultEmployeeId);
+  }, [defaultEmployeeId]);
 
   useEffect(() => {
     if (!editingInvoice) {
@@ -151,15 +160,8 @@ const SalesInterface = ({
 
   const addProductToCart = (product: Parameters<typeof addToCart>[0]) => {
     const sizeOptions = getProductSizeOptions(product);
-    const hasModifiers = Array.isArray(product.modifiers) && product.modifiers.length > 0;
 
-    if (hasModifiers || sizeOptions.length > 1) {
-      setSelectedProduct(product);
-      setShowCustomizeDialog(true);
-      return;
-    }
-
-    if (sizeOptions.length === 1) {
+    if (sizeOptions.length >= 1) {
       addToCart(product, sizeOptions[0].key, sizeOptions[0].price, []);
       return;
     }
@@ -170,10 +172,6 @@ const SalesInterface = ({
         addToCart(product, null, fallbackPrice, []);
         return;
       }
-
-      setSelectedProduct(product);
-      setShowCustomizeDialog(true);
-      return;
     }
 
     addToCart(product, null, undefined, []);
@@ -181,6 +179,31 @@ const SalesInterface = ({
 
   const handleProductClick = (product: Parameters<typeof addToCart>[0]) => {
     addProductToCart(product);
+  };
+
+  const handleProductSizeClick = (
+    product: Parameters<typeof addToCart>[0],
+    size: ProductSize,
+    price: number
+  ) => {
+    addToCart(product, size, price, []);
+  };
+
+  const closeCustomizeDialog = () => {
+    setShowCustomizeDialog(false);
+    setSelectedProduct(null);
+    setCustomizeCartItem(null);
+  };
+
+  const handleAddDetails = (item: CartItem) => {
+    const product = products.find((entry) => String(entry.id) === String(item.id));
+    if (!product) {
+      toast({ title: "تعذر فتح تفاصيل المنتج", variant: "destructive" });
+      return;
+    }
+    setSelectedProduct(product);
+    setCustomizeCartItem(item);
+    setShowCustomizeDialog(true);
   };
 
   const handleCustomizeConfirm = ({
@@ -192,13 +215,27 @@ const SalesInterface = ({
     basePrice: number;
     modifiers: { id: number; name: string; price: number }[];
   }) => {
+    if (customizeCartItem) {
+      updateCartLine(customizeCartItem, { size, basePrice, modifiers });
+      closeCustomizeDialog();
+      return;
+    }
     if (!selectedProduct) return;
     addToCart(selectedProduct, size, basePrice, modifiers);
-    setShowCustomizeDialog(false);
-    setSelectedProduct(null);
+    closeCustomizeDialog();
   };
 
-  const handleCheckout = async (cashAmountPaid = "") => {
+  type CheckoutOverrides = {
+    orderType?: OrderType;
+    paymentStatus?: PaymentStatus;
+    paymentMethod?: PaymentMethod;
+    kitchenNote?: string;
+    customerName?: string;
+    customerPhone?: string;
+    customerAddress?: string;
+  };
+
+  const handleCheckout = async (cashAmountPaid = "", overrides?: CheckoutOverrides) => {
     if (requiresShift && !shift && !editingInvoice) {
       toast({ title: "يجب فتح وردية أولاً", variant: "destructive" });
       return;
@@ -267,18 +304,25 @@ const SalesInterface = ({
 
     const cartItems = mergedCart;
     const checkoutTotal = total;
+    const resolvedOrderType = overrides?.orderType ?? orderType;
+    const resolvedPaymentStatus = overrides?.paymentStatus ?? paymentStatus;
+    const resolvedPaymentMethod = overrides?.paymentMethod ?? paymentMethod;
+    const resolvedKitchenNote = overrides?.kitchenNote ?? kitchenNote;
+    const resolvedCustomerName = overrides?.customerName ?? customerName;
+    const resolvedCustomerPhone = overrides?.customerPhone ?? customerPhone;
+    const resolvedCustomerAddress = overrides?.customerAddress ?? customerAddress;
 
-    const isPaid = paymentStatus === "paid";
+    const isPaid = resolvedPaymentStatus === "paid";
     const paid = isPaid
-      ? (paymentMethod === "cash" ? parseFloat(cashAmountPaid) || checkoutTotal : checkoutTotal)
+      ? (resolvedPaymentMethod === "cash" ? parseFloat(cashAmountPaid) || checkoutTotal : checkoutTotal)
       : 0;
 
-    if (isPaid && paymentMethod === "cash" && paid < checkoutTotal) {
+    if (isPaid && resolvedPaymentMethod === "cash" && paid < checkoutTotal) {
       toast({ title: "المبلغ المدفوع أقل من الإجمالي", variant: "destructive" });
       return;
     }
 
-    if (orderType === "delivery" && (!customerName.trim() || !customerPhone.trim())) {
+    if (resolvedOrderType === "delivery" && (!resolvedCustomerName.trim() || !resolvedCustomerPhone.trim())) {
       toast({
         title: "بيانات الدليفري ناقصة",
         description: "أدخل اسم العميل ورقم التليفون",
@@ -287,9 +331,19 @@ const SalesInterface = ({
       return;
     }
 
+    const resolvedEmployeeId = selectedEmployee || defaultEmployeeId;
+
+    if (!resolvedEmployeeId) {
+      toast({
+        title: "اختر الموظف المسؤول",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const now = new Date();
     const clientId = crypto.randomUUID();
-    const employee = employees.find((e) => e.id === Number(selectedEmployee));
+    const employee = employees.find((e) => e.id === Number(resolvedEmployeeId));
 
     const invoiceData = {
       invoiceNumber: "",
@@ -303,17 +357,17 @@ const SalesInterface = ({
         size: item.size ?? null,
         modifiers: item.modifiers || [],
       })),
-      kitchen_note: kitchenNote,
-      employee_id: selectedEmployee || null,
+      kitchen_note: resolvedKitchenNote,
+      employee_id: resolvedEmployeeId,
       shift_id: shift?.id,
-      payment_method: paymentMethod,
+      payment_method: resolvedPaymentMethod,
       amount_paid: paid,
       change_given: isPaid ? Math.max(0, paid - checkoutTotal) : 0,
-      payment_status: paymentStatus,
-      order_type: orderType,
-      customer_name: orderType === "delivery" ? customerName.trim() : null,
-      customer_phone: orderType === "delivery" ? customerPhone.trim() : null,
-      customer_address: orderType === "delivery" ? customerAddress.trim() || null : null,
+      payment_status: resolvedPaymentStatus,
+      order_type: resolvedOrderType,
+      customer_name: resolvedOrderType === "delivery" ? resolvedCustomerName.trim() : null,
+      customer_phone: resolvedOrderType === "delivery" ? resolvedCustomerPhone.trim() : null,
+      customer_address: resolvedOrderType === "delivery" ? resolvedCustomerAddress.trim() || null : null,
     };
 
     const finishSuccess = (invoiceNumber: string) => {
@@ -321,7 +375,7 @@ const SalesInterface = ({
       void printInvoiceCopies(printable);
       toast({ title: "تمت العملية بنجاح ✅", description: `رقم الفاتورة: ${invoiceNumber}` });
       clearCart();
-      if (user?.type !== "employee") setSelectedEmployee("");
+      setSelectedEmployee(defaultEmployeeId);
       setShowEmployeeDialog(false);
       setKitchenNote("");
       setOrderType("takeaway");
@@ -379,6 +433,31 @@ const SalesInterface = ({
 
       toast({ title: "خطأ في الاتصال", description: error.message, variant: "destructive" });
     }
+  };
+
+  const openCheckoutOptions = () => {
+    if (cart.length === 0) {
+      toast({ title: "السلة فارغة", variant: "destructive" });
+      return;
+    }
+    setShowEmployeeDialog(true);
+  };
+
+  const handleDirectCheckout = () => {
+    if (cart.length === 0) {
+      toast({ title: "السلة فارغة", variant: "destructive" });
+      return;
+    }
+
+    void handleCheckout(calculateTotal().toFixed(2), {
+      orderType: "takeaway",
+      paymentStatus: "paid",
+      paymentMethod: "cash",
+      kitchenNote: "",
+      customerName: "",
+      customerPhone: "",
+      customerAddress: "",
+    });
   };
 
   const filteredProducts = products.filter(
@@ -477,6 +556,7 @@ const SalesInterface = ({
             }}
             paginatedProducts={paginatedProducts}
             handleProductClick={handleProductClick}
+            handleProductSizeClick={handleProductSizeClick}
             currentPage={currentPage}
             setCurrentPage={setCurrentPage}
             totalPages={totalPages}
@@ -495,6 +575,7 @@ const SalesInterface = ({
               setCurrentPage(1);
             }}
             onBackToCategories={resetToCategories}
+            showImages={showSalesProductImages}
           />
         </div>
       </div>
@@ -502,23 +583,27 @@ const SalesInterface = ({
       <div className="w-full lg:w-64 xl:w-72 2xl:w-80 shrink-0 h-auto lg:h-full overflow-hidden">
         <CartSection
           cart={cart}
+          products={products}
           removeFromCart={removeFromCart}
           updateQuantity={updateQuantity}
           calculateTotal={calculateTotal}
           editMode={!!editingInvoice}
-          openEmployeeDialog={() =>
-            cart.length > 0 ? setShowEmployeeDialog(true) : toast({ title: "السلة فارغة", variant: "destructive" })
-          }
+          onDirectCheckout={handleDirectCheckout}
+          onOpenCheckoutOptions={openCheckoutOptions}
+          onAddDetails={handleAddDetails}
         />
       </div>
 
       <ProductCustomizeDialog
         open={showCustomizeDialog}
         onOpenChange={(open) => {
-          setShowCustomizeDialog(open);
-          if (!open) setSelectedProduct(null);
+          if (!open) closeCustomizeDialog();
+          else setShowCustomizeDialog(true);
         }}
         product={selectedProduct}
+        initialSize={customizeCartItem?.size ?? null}
+        initialModifiers={customizeCartItem?.modifiers}
+        editing={!!customizeCartItem}
         onConfirm={handleCustomizeConfirm}
       />
 
