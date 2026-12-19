@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getProductImageUrl } from "@/lib/constants";
-import { getProductSizeOptions } from "@/lib/productSizes";
+import { getProductSizeOptions, type ProductSize } from "@/lib/productSizes";
 import type { Category } from "@/hooks/useSalesData";
 
 /**
@@ -31,6 +31,7 @@ interface ProductGridProps {
   handleSearchChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   paginatedProducts: Product[];
   handleProductClick: (product: Product) => void;
+  handleProductSizeClick: (product: Product, size: ProductSize, price: number) => void;
   currentPage: number;
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
   totalPages: number;
@@ -40,6 +41,7 @@ interface ProductGridProps {
   selectedCategoryName?: string;
   onSelectCategory: (categoryId: string | null) => void;
   onBackToCategories: () => void;
+  showImages?: boolean;
 }
 
 const FALLBACK_ACCENT = "#64748b";
@@ -113,29 +115,37 @@ const ProductGridHeader = ({
 const ProductCard = ({
   product,
   onClick,
+  onSizeClick,
   accentColor,
+  showImages = true,
 }: {
   product: Product;
   onClick: () => void;
+  onSizeClick: (size: ProductSize, price: number) => void;
   accentColor: string;
+  showImages?: boolean;
 }) => {
   const isOutOfStock = product.stock <= 0;
   const [imgError, setImgError] = useState(false);
   const imageUrl = getProductImageUrl(product.image);
-  const showImage = imageUrl && !imgError;
+  const showImage = Boolean(showImages && imageUrl && !imgError);
   const sizeOptions = getProductSizeOptions(product);
   const showSizePrices = product.hasSizes && sizeOptions.length > 0;
   const accent = accentColor || FALLBACK_ACCENT;
+  const cardAddsOnBodyClick = !showSizePrices;
 
   return (
     <div
-      className="group relative border-2 rounded-lg overflow-hidden transition-shadow duration-300 cursor-pointer active:scale-[0.98] h-full flex flex-col text-white"
+      className={cn(
+        "group relative border-2 rounded-lg overflow-hidden transition-shadow duration-300 h-full flex flex-col text-white",
+        cardAddsOnBodyClick && "cursor-pointer active:scale-[0.98]"
+      )}
       style={{
         backgroundColor: accent,
         borderColor: accent,
         boxShadow: `${accent}55 0 8px 18px`,
       }}
-      onClick={onClick}
+      onClick={cardAddsOnBodyClick ? onClick : undefined}
     >
       <div className="aspect-square w-full min-h-0 flex-1 flex items-center justify-center relative overflow-hidden">
         {showImage ? (
@@ -208,9 +218,16 @@ const ProductCard = ({
             )}
           >
             {sizeOptions.map((size) => (
-              <div
+              <button
                 key={size.key}
-                className="flex flex-col items-center min-w-0 py-0.5 rounded-md bg-black/20"
+                type="button"
+                data-compact
+                aria-label={`إضافة ${product.name} ${size.key === "s" ? "صغير" : size.key === "m" ? "وسط" : "كبير"}`}
+                className="flex flex-col items-center min-w-0 py-0.5 rounded-md bg-black/20 touch-manipulation active:scale-95 active:bg-black/35"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSizeClick(size.key, size.price);
+                }}
               >
                 <span className="text-sm font-black uppercase text-white">
                   {size.key === "s" ? "ص" : size.key === "m" ? "و" : "ك"}
@@ -218,7 +235,7 @@ const ProductCard = ({
                 <span className="text-base font-black text-white tabular-nums truncate w-full text-center">
                   {size.price}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         ) : (
@@ -281,6 +298,7 @@ export const ProductGrid = ({
   handleSearchChange,
   paginatedProducts,
   handleProductClick,
+  handleProductSizeClick,
   currentPage,
   setCurrentPage,
   totalPages,
@@ -290,6 +308,7 @@ export const ProductGrid = ({
   selectedCategoryName,
   onSelectCategory,
   onBackToCategories,
+  showImages = true,
 }: ProductGridProps) => {
   return (
     <div className="h-full flex flex-col bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl overflow-hidden shadow-lg isolate">
@@ -343,12 +362,14 @@ export const ProductGrid = ({
               <ProductCard
                 key={product.id}
                 product={product}
+                showImages={showImages}
                 accentColor={
                   product.category_id != null
                     ? categoryColorMap[String(product.category_id)] || FALLBACK_ACCENT
                     : FALLBACK_ACCENT
                 }
                 onClick={() => handleProductClick(product)}
+                onSizeClick={(size, price) => handleProductSizeClick(product, size, price)}
               />
             ))}
           </div>

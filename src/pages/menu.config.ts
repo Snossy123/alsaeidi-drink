@@ -5,8 +5,9 @@ import {
   BarChart3,
   Receipt,
   Users,
-  Clock,
+  ClipboardList,
   UserRound,
+  Settings,
 } from "lucide-react";
 import type { UserRole } from "@/types/auth";
 
@@ -24,8 +25,9 @@ export const MENU_ITEMS: MenuItem[] = [
   { value: "customers", label: "العملاء", icon: UserRound },
   { value: "invoices", label: "فواتير الشراء", icon: FileText, roles: ["admin", "manager"] },
   { value: "employees", label: "الموظفين", icon: Users, roles: ["admin"] },
-  { value: "shifts", label: "الورديات", icon: Clock, roles: ["admin", "manager"] },
+  { value: "shifts", label: "تقارير الموظفين", icon: ClipboardList, roles: ["admin", "manager"] },
   { value: "reports", label: "التقارير", icon: BarChart3, roles: ["admin", "manager"] },
+  { value: "settings", label: "الإعدادات", icon: Settings, roles: ["admin", "manager"] },
 ];
 
 export function getMenuItemsForRole(role?: UserRole | null) {

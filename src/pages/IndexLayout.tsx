@@ -10,7 +10,8 @@ import ReportsSection from "@/components/ReportsSection";
 import SalesInvoices from "@/components/SalesInvoices";
 import Employees from "@/components/Employees";
 import Customers from "@/components/Customers";
-import ShiftReport from "@/components/shifts/ShiftReport";
+import EmployeeSalesReport from "@/components/employees/EmployeeSalesReport";
+import SettingsPage from "@/components/SettingsPage";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { SystemLogo } from "@/components/SystemLogo";
 import { getMenuItemsForRole } from "./menu.config";
@@ -97,8 +98,9 @@ export function IndexLayout() {
             "customers": <Customers />,
             "invoices": <PurchaseInvoices />,
             "employees": <Employees />,
-            "shifts": <ShiftReport />,
+            "shifts": <EmployeeSalesReport />,
             "reports": <ReportsSection />,
+            "settings": <SettingsPage />,
         };
 
         return components[activeTab] || components.sales;

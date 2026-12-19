@@ -34,6 +34,10 @@ export async function apiClient<T = unknown>(
   const token = getStoredToken();
   const headers = new Headers(options.headers || {});
 
+  if (!headers.has("Accept")) {
+    headers.set("Accept", "application/json");
+  }
+
   if (!headers.has("Content-Type") && options.body) {
     headers.set("Content-Type", "application/json");
   }
